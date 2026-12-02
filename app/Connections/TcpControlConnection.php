@@ -65,6 +65,10 @@ class TcpControlConnection extends ControlConnection
 
     public function stop()
     {
+        if (is_null($this->shared_server)) {
+            return;
+        }
+
         $this->shared_server->close();
         $this->shared_server = null;
     }
@@ -92,6 +96,12 @@ class TcpControlConnection extends ControlConnection
         $requestId = uniqid();
 
         $sharedServer->on('connection', function (\React\Socket\ConnectionInterface $connection) use ($requestId) {
+            if ($this->usesStreams()) {
+                $this->forwardOverStream($connection);
+
+                return;
+            }
+
             $this->proxyConnection = $connection;
 
             $this->once('tcp_proxy_ready_'.$requestId, function (ConnectionInterface $proxy) use ($connection) {
@@ -108,5 +118,45 @@ class TcpControlConnection extends ControlConnection
             $connection->pause();
             $this->registerTcpProxy($requestId);
         });
+    }
+
+    /**
+     * Protocol 2: every connection to the shared port gets its own stream,
+     * the client connects it to the local port named in the first line.
+     */
+    protected function forwardOverStream(\React\Socket\ConnectionInterface $connection)
+    {
+        try {
+            $stream = $this->openStream();
+        } catch (\RuntimeException $exception) {
+            $connection->close();
+
+            return;
+        }
+
+        $stream->on('data', function (string $data) use ($connection) {
+            $connection->write($data);
+        });
+        $stream->on('end', function () use ($connection, $stream) {
+            $stream->end();
+            $connection->end();
+        });
+        $stream->on('close', function () use ($connection) {
+            $connection->end();
+        });
+
+        $connection->on('data', function ($data) use ($stream) {
+            $stream->write($data);
+        });
+        $connection->on('end', function () use ($stream) {
+            $stream->end();
+        });
+        // Not a reset: that would make the client drop what it has not
+        // passed on to the local port yet.
+        $connection->on('close', function () use ($stream) {
+            $stream->end();
+        });
+
+        $stream->write(json_encode(['type' => 'tcp', 'port' => $this->port])."\n");
     }
 }

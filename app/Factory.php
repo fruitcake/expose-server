@@ -38,6 +38,7 @@ use Expose\Server\Http\Controllers\ControlMessageController;
 use Expose\Server\Http\Controllers\HealthController;
 use Expose\Server\Http\Controllers\TunnelMessageController;
 use Expose\Server\Http\Router;
+use Expose\Server\Http\ControlServer;
 use Expose\Server\Http\Server as HttpServer;
 use Expose\Server\LoggerRepository\NullLogger;
 use Expose\Server\StatisticsCollector\DatabaseStatisticsCollector;
@@ -47,7 +48,6 @@ use Clue\React\SQLite\DatabaseInterface;
 use Expose\Common\Http\RouteGenerator;
 use Phar;
 use Ratchet\Server\IoServer;
-use Ratchet\WebSocket\WsServer;
 use React\EventLoop\Loop;
 use React\EventLoop\LoopInterface;
 use React\Socket\Server;
@@ -126,16 +126,16 @@ class Factory
             ]));
     }
 
-    protected function addControlConnectionRoute(): WsServer
+    protected function addControlConnectionRoute(): ControlServer
     {
-        $wsServer = new WsServer(app(ControlMessageController::class));
+        $controlServer = new ControlServer(app(ControlMessageController::class));
 
         $this->router->addSymfonyRoute('expose-control',
             new Route('/expose/control', [
-                '_controller' => $wsServer,
+                '_controller' => $controlServer,
             ], [], [], '', [], [], 'request.headers.get("x-expose-control") matches "/enabled/i"'));
 
-        return $wsServer;
+        return $controlServer;
     }
 
     protected function addCertificateAuthorizationRoute()
