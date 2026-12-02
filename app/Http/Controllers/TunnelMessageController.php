@@ -57,6 +57,13 @@ class TunnelMessageController extends Controller
             return;
         }
 
+        if ($this->isBlockedPath($request->getPathInfo())) {
+            $httpConnection->send(respond_html('<h1>403 Forbidden</h1><p>This path is not available through Expose.</p>', 403));
+            $httpConnection->close();
+
+            return;
+        }
+
         $controlConnection = $this->connectionManager->findControlConnectionForSubdomainAndServerHost($subdomain, $serverHost);
 
         if (is_null($controlConnection)) {
@@ -84,6 +91,67 @@ class TunnelMessageController extends Controller
         $this->statisticsCollector->incomingRequest();
 
         $this->sendRequestToClient($request, $controlConnection, $httpConnection);
+    }
+
+    /**
+     * Whether the path is one of the blocked paths or lies below one. The
+     * path is compared the way the shared application will end up reading
+     * it, so that another spelling of the same path is blocked as well.
+     */
+    protected function isBlockedPath(string $path): bool
+    {
+        $path = $this->normalizePath($path);
+
+        foreach (config('expose-server.blocked_paths', []) as $blocked) {
+            $blocked = $this->normalizePath($blocked);
+
+            if ($blocked === '/') {
+                continue;
+            }
+
+            if ($path === $blocked || str_starts_with($path, $blocked.'/')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    protected function normalizePath(string $path): string
+    {
+        // A path can be encoded more than once and applications differ in
+        // how often they decode it, so decode until nothing changes.
+        for ($i = 0; $i < 5 && ($decoded = rawurldecode($path)) !== $path; $i++) {
+            $path = $decoded;
+        }
+
+        $segments = [];
+
+        foreach (explode('/', str_replace('\\', '/', strtolower($path))) as $segment) {
+            if ($segment === '' || $segment === '.') {
+                continue;
+            }
+
+            if ($segment === '..') {
+                array_pop($segments);
+
+                continue;
+            }
+
+            $segments[] = $segment;
+        }
+
+        // A front controller can be named in the URL, what follows it is the
+        // path the application sees: /index.php/_debugbar is /_debugbar.
+        foreach ($segments as $index => $segment) {
+            if (str_ends_with($segment, '.php')) {
+                $segments = array_slice($segments, $index + 1);
+
+                break;
+            }
+        }
+
+        return '/'.implode('/', $segments);
     }
 
     protected function detectSubdomain(Request $request): ?string
