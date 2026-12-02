@@ -28,6 +28,7 @@ class StoreDomainController extends AdminController
     {
         $validator = Validator::make($request->all(), [
             'domain' => 'required',
+            'error_page' => 'nullable|string'
         ], [
             'required' => 'The :attribute field is required.',
         ]);
@@ -59,6 +60,7 @@ class StoreDomainController extends AdminController
                 $insertData = [
                     'user_id' => $user['id'],
                     'domain' => $request->get('domain'),
+                    'error_page' => $request->get('error_page'),
                 ];
 
                 $this->domainRepository
