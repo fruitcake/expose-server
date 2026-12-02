@@ -18,6 +18,9 @@ class AppServiceProvider extends ServiceProvider
     {
         UriFactory::registerScheme('capacitor', Uri::class);
         UriFactory::registerScheme('chrome-extension', Uri::class);
+
+        // Laravel's "reload" command restarts the expose server as well.
+        $this->reloads('restart', 'expose');
     }
 
     /**

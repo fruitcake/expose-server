@@ -3,6 +3,7 @@
 namespace Expose\Server\Commands;
 
 use Expose\Server\Factory;
+use Expose\Server\RestartSignal;
 use InvalidArgumentException;
 use LaravelZero\Framework\Commands\Command;
 use React\EventLoop\LoopInterface;
@@ -41,6 +42,15 @@ class ServeCommand extends Command
         if ($this->option('validateAuthTokens') === true) {
             $validateAuthTokens = true;
         }
+
+        // Code and config are read once, so picking up a change means
+        // starting again: "restart" asks for that, and the process manager
+        // (Supervisor) brings the server back up after it stopped here.
+        app(RestartSignal::class)->watch($loop, function () use ($loop) {
+            $this->info('Restart requested, stopping the expose server.');
+
+            $loop->stop();
+        });
 
         (new Factory())
             ->setLoop($loop)
