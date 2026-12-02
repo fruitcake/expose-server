@@ -21,11 +21,11 @@ return [
     | if you enable authentication token validation.
     |
     */
-    'database' => implode(DIRECTORY_SEPARATOR, [
+    'database' => env('DB_DATABASE', implode(DIRECTORY_SEPARATOR, [
         $_SERVER['HOME'] ?? __DIR__,
         '.expose',
         'expose.db',
-    ]),
+    ])),
 
     /*
     |--------------------------------------------------------------------------
@@ -39,7 +39,7 @@ return [
     | admin interface.
     |
     */
-    'validate_auth_tokens' => false,
+    'validate_auth_tokens' => filter_var(env('VALIDATE_AUTH_TOKENS', false), FILTER_VALIDATE_BOOLEAN),
 
     /*
     |--------------------------------------------------------------------------
@@ -163,7 +163,7 @@ return [
         |
         */
     'users' => [
-        'username' => 'secret',
+        env('ADMIN_USERNAME') => env('ADMIN_PASSWORD'),
     ],
 
     /*

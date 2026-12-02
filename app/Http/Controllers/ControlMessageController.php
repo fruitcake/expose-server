@@ -5,11 +5,13 @@ namespace Expose\Server\Http\Controllers;
 use Expose\Server\Configuration;
 use Expose\Server\Contracts\ConnectionManager;
 use Expose\Server\Contracts\DomainRepository;
+use Expose\Server\Contracts\SubdomainGenerator;
 use Expose\Server\Contracts\SubdomainRepository;
 use Expose\Server\Contracts\UserRepository;
 use Expose\Server\Exceptions\NoFreePortAvailable;
 use Expose\Common\Http\QueryParameters;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Str;
 use Ratchet\ConnectionInterface;
 use Ratchet\WebSocket\MessageComponentInterface;
 use React\Promise\Deferred;
@@ -364,56 +366,133 @@ class ControlMessageController implements MessageComponentInterface
                 ],
             ]));
 
-            return \React\Promise\resolve(null);
+            $subdomain = null;
         }
 
         /**
-         * Check if the given subdomain is reserved for a different user.
+         * Random subdomains of known users get the user suffix as well, so
+         * generate it here instead of leaving it to the connection manager.
          */
-        if (! is_null($subdomain)) {
-            return $this->subdomainRepository->getSubdomainsByNameAndDomain($subdomain, $serverHost)
-                ->then(function ($foundSubdomains) use ($connection, $subdomain, $user, $serverHost) {
-                    $ownSubdomain = collect($foundSubdomains)->first(function ($subdomain) use ($user) {
-                        return $subdomain['user_id'] === $user['id'];
-                    });
+        if (is_null($subdomain)) {
+            if (is_null($user) || ! $this->usesUserSuffix($serverHost)) {
+                return \React\Promise\resolve(null);
+            }
 
-                    if (count($foundSubdomains) > 0 && ! is_null($user) && is_null($ownSubdomain)) {
-                        $message = config('expose-server.messages.subdomain_reserved', '');
-                        $message = str_replace(':subdomain', $subdomain, $message);
-
-                        $connection->send(json_encode([
-                            'event' => 'subdomainTaken',
-                            'data' => [
-                                'message' => $message,
-                            ],
-                        ]));
-                        $connection->close();
-
-                        return \React\Promise\resolve(false);
-                    }
-
-                    $controlConnection = $this->connectionManager->findControlConnectionForSubdomainAndServerHost($subdomain, $serverHost);
-
-                    if (! is_null($controlConnection) || $subdomain === config('expose-server.subdomain') || in_array($subdomain, config('expose-server.reserved_subdomains', []))) {
-                        $message = config('expose-server.messages.subdomain_taken');
-                        $message = str_replace(':subdomain', $subdomain, $message);
-
-                        $connection->send(json_encode([
-                            'event' => 'subdomainTaken',
-                            'data' => [
-                                'message' => $message,
-                            ],
-                        ]));
-                        $connection->close();
-
-                        return \React\Promise\resolve(false);
-                    }
-
-                    return \React\Promise\resolve($subdomain);
-                });
+            $subdomain = app(SubdomainGenerator::class)->generateSubdomain();
         }
 
-        return \React\Promise\resolve($subdomain);
+        return $this->isReservedForAnotherUser($connection, $subdomain, $user, $serverHost)
+            ->then(function ($reservation) use ($connection, $subdomain, $user, $serverHost) {
+                if ($reservation === false) {
+                    return false;
+                }
+
+                /**
+                 * Subdomains the user reserved are used as they are. Everything
+                 * else on the shared host gets the name of the user appended,
+                 * and that final name has to be free as well.
+                 */
+                $finalSubdomain = $reservation === 'own' || is_null($user) || ! $this->usesUserSuffix($serverHost)
+                    ? $subdomain
+                    : $this->appendUserSuffix($subdomain, $user);
+
+                if ($finalSubdomain === $subdomain) {
+                    return $this->isAvailable($connection, $subdomain, $serverHost) ? $subdomain : false;
+                }
+
+                return $this->isReservedForAnotherUser($connection, $finalSubdomain, $user, $serverHost)
+                    ->then(function ($reservation) use ($connection, $finalSubdomain, $serverHost) {
+                        if ($reservation === false) {
+                            return false;
+                        }
+
+                        return $this->isAvailable($connection, $finalSubdomain, $serverHost) ? $finalSubdomain : false;
+                    });
+            });
+    }
+
+    /**
+     * The user suffix only applies to the shared server host: on a custom
+     * domain the whole namespace belongs to its owner.
+     */
+    protected function usesUserSuffix(string $serverHost): bool
+    {
+        return $serverHost === $this->configuration->hostname();
+    }
+
+    protected function appendUserSuffix(string $subdomain, array $user): string
+    {
+        $name = Str::slug($user['name'] ?? '');
+
+        if ($name === '') {
+            return $subdomain;
+        }
+
+        $lowerSubdomain = strtolower($subdomain);
+
+        if ($lowerSubdomain === $name || str_ends_with($lowerSubdomain, '-'.$name) || str_starts_with($lowerSubdomain, $name.'-')) {
+            return $subdomain;
+        }
+
+        return $subdomain.'-'.$name;
+    }
+
+    /**
+     * Resolves with false (after telling the client) when the subdomain is
+     * reserved for a different user, with 'own' when the user reserved it,
+     * and with null when nobody did.
+     */
+    protected function isReservedForAnotherUser(ConnectionInterface $connection, string $subdomain, ?array $user, string $serverHost): PromiseInterface
+    {
+        return $this->subdomainRepository->getSubdomainsByNameAndDomain($subdomain, $serverHost)
+            ->then(function ($foundSubdomains) use ($connection, $subdomain, $user) {
+                if (is_null($user) || count($foundSubdomains) === 0) {
+                    return null;
+                }
+
+                $ownSubdomain = collect($foundSubdomains)->first(function ($subdomain) use ($user) {
+                    return $subdomain['user_id'] === $user['id'];
+                });
+
+                if (! is_null($ownSubdomain)) {
+                    return 'own';
+                }
+
+                $message = config('expose-server.messages.subdomain_reserved', '');
+                $message = str_replace(':subdomain', $subdomain, $message);
+
+                $connection->send(json_encode([
+                    'event' => 'subdomainTaken',
+                    'data' => [
+                        'message' => $message,
+                    ],
+                ]));
+                $connection->close();
+
+                return false;
+            });
+    }
+
+    protected function isAvailable(ConnectionInterface $connection, string $subdomain, string $serverHost): bool
+    {
+        $controlConnection = $this->connectionManager->findControlConnectionForSubdomainAndServerHost($subdomain, $serverHost);
+
+        if (is_null($controlConnection) && $subdomain !== config('expose-server.subdomain') && ! in_array($subdomain, config('expose-server.reserved_subdomains', []))) {
+            return true;
+        }
+
+        $message = config('expose-server.messages.subdomain_taken');
+        $message = str_replace(':subdomain', $subdomain, $message);
+
+        $connection->send(json_encode([
+            'event' => 'subdomainTaken',
+            'data' => [
+                'message' => $message,
+            ],
+        ]));
+        $connection->close();
+
+        return false;
     }
 
     protected function canShareTcpPorts(ConnectionInterface $connection, $data, $user)
