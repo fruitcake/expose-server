@@ -159,27 +159,28 @@ server {
     ssl_certificate     /etc/nginx/ssl/expose.example.com/server.crt;
     ssl_certificate_key /etc/nginx/ssl/expose.example.com/server.key;
 
-    # Uploads through a tunnel are limited by the shared site, not by nginx.
-    client_max_body_size 0;
+    # Optional: nginx refuses uploads over 1 MB unless told otherwise.
+    # client_max_body_size 100m;
 
     location / {
-        proxy_pass http://127.0.0.1:8080;
-        proxy_http_version 1.1;
+        proxy_pass             http://127.0.0.1:8080;
+        proxy_read_timeout     60;
+        proxy_connect_timeout  60;
+        proxy_redirect         off;
 
-        proxy_set_header Host $host;
+        # Pass responses on as they come in.
+        proxy_buffering off;
+
+        # Allow the use of websockets
+        proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection $connection_upgrade;
+        proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Proto https;
         proxy_set_header X-Forwarded-Port $server_port;
-
-        # Expose clients keep one connection open for as long as they share.
-        proxy_read_timeout 1d;
-        proxy_send_timeout 1d;
-
-        # Pass requests and responses on as they come in.
-        proxy_buffering off;
-        proxy_request_buffering off;
+        proxy_set_header Host $host;
+        proxy_cache_bypass $http_upgrade;
     }
 }
 
@@ -199,7 +200,9 @@ What matters here:
   sites.
 - `X-Forwarded-Proto` tells the server that visitors use HTTPS. Without it, shared sites generate `http://` links with
   port 8080 in them.
-- The long read timeout keeps nginx from cutting off clients that are connected but idle.
+- The 60 second read timeout is enough for the clients' control connection, because client and server ping each other.
+  It does cut off a request that waits longer than that for a response, and a websocket of a shared site that stays
+  silent that long. Raise `proxy_read_timeout` if you run into either.
 
 TCP sharing (`expose share-port`) does not go through nginx. Visitors connect directly to the port the server hands out,
 so those ports have to be reachable from outside.
@@ -214,8 +217,8 @@ so those ports have to be reachable from outside.
    file.
 4. **nginx.** Open the site's nginx configuration. Keep the lines Forge manages (`listen`, `server_name`, the `ssl_*`
    lines and the `include forge-conf/...` lines). Add the `map` block from above at the very top of the file, outside
-   `server { }`. Remove the `root`, `index`, PHP and static file `location` blocks, and put the `client_max_body_size`
-   line and the `location / { ... }` block from above in their place.
+   `server { }`. Remove the `root`, `index`, PHP and static file `location` blocks, and put the `location / { ... }`
+   block from above in their place.
 5. **Daemon.** Under the server's *Daemons* (Forge's name for Supervisor programs), add:
 
    | Field | Value |
