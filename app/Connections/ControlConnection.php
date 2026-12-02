@@ -4,6 +4,7 @@ namespace Expose\Server\Connections;
 
 use Evenement\EventEmitterTrait;
 use Expose\Common\Http\QueryParameters;
+use Expose\Server\Yamux\Stream;
 use Ratchet\ConnectionInterface;
 
 class ControlConnection
@@ -70,6 +71,20 @@ class ControlConnection
     public function close()
     {
         $this->socket->close();
+    }
+
+    /**
+     * Protocol 2 clients take every request on a stream of their one
+     * connection, instead of opening a proxy connection for each of them.
+     */
+    public function usesStreams(): bool
+    {
+        return $this->socket instanceof StreamControlSocket;
+    }
+
+    public function openStream(): Stream
+    {
+        return $this->socket->openStream();
     }
 
     public function toArray()

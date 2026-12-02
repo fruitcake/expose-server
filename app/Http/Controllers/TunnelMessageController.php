@@ -106,9 +106,19 @@ class TunnelMessageController extends Controller
 
         $requestId = $request->header('X-Expose-Request-ID');
 
-        $httpConnection = $this->connectionManager->storeHttpConnection($httpConnection, $requestId);
+        // Protocol 1 clients answer on a proxy connection that is matched to
+        // the visitor by request id, which is why those are kept track of.
+        $httpConnection = $controlConnection->usesStreams()
+            ? new HttpConnection($httpConnection)
+            : $this->connectionManager->storeHttpConnection($httpConnection, $requestId);
 
         transform($this->passRequestThroughModifiers($request, $httpConnection), function (Request $request) use ($httpConnection, $controlConnection, $requestId) {
+            if ($controlConnection->usesStreams()) {
+                $this->sendRequestOverStream($request, $controlConnection, $httpConnection);
+
+                return;
+            }
+
             $controlConnection->once('proxy_ready_'.$requestId, function (ConnectionInterface $proxy) use ($httpConnection, $request) {
                 // Convert the Laravel request into a PSR7 request
                 $psr17Factory = new Psr17Factory();
@@ -125,6 +135,58 @@ class TunnelMessageController extends Controller
 
             $controlConnection->registerProxy($requestId);
         });
+    }
+
+    /**
+     * Protocol 2: the request goes out on a new stream of the client's
+     * connection and the response comes back on it. The client finishes the
+     * stream when the response is complete, upgraded connections (websockets)
+     * keep it open and use it in both directions.
+     */
+    protected function sendRequestOverStream(Request $request, ControlConnection $controlConnection, HttpConnection $httpConnection)
+    {
+        $psr17Factory = new Psr17Factory();
+        $psrHttpFactory = new PsrHttpFactory($psr17Factory, $psr17Factory, $psr17Factory, $psr17Factory);
+        $psrRequest = $psrHttpFactory->createRequest($request);
+
+        $visitor = $httpConnection->getConnection();
+
+        try {
+            $stream = $controlConnection->openStream();
+        } catch (\RuntimeException $exception) {
+            $httpConnection->close();
+
+            return;
+        }
+
+        $done = false;
+        $finish = function () use (&$done, $stream, $httpConnection) {
+            if ($done) {
+                return;
+            }
+
+            $done = true;
+
+            $stream->end();
+            $httpConnection->close();
+        };
+
+        $stream->on('data', function (string $data) use ($httpConnection) {
+            $httpConnection->send($data);
+        });
+        $stream->on('end', $finish);
+        $stream->on('close', $finish);
+
+        $visitor->on('data', function ($data) use ($stream) {
+            $stream->write($data);
+        });
+        $visitor->on('close', function () use (&$done, $stream) {
+            $done = true;
+
+            $stream->close();
+        });
+
+        $stream->write(json_encode(['type' => 'http'])."\n".Message::toString($psrRequest));
     }
 
     protected function passRequestThroughModifiers(Request $request, HttpConnection $httpConnection): ?Request
