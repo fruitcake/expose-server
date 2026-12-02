@@ -780,6 +780,121 @@ class TunnelTest extends TestCase
     }
 
     #[Test]
+    public function it_serves_the_tunnel_on_the_subdomain_with_the_user_name()
+    {
+        $this->app['config']['expose-server.validate_auth_tokens'] = true;
+
+        $user = $this->createUser([
+            'name' => 'Marcel',
+            'can_specify_subdomains' => 1,
+        ]);
+
+        $this->createTestHttpServer();
+
+        $client = $this->createClient();
+        $this->await($client->connectToServer('127.0.0.1:8085', 'tunnel', null, $user->auth_token));
+
+        $response = $this->await($this->browser->get('http://127.0.0.1:8080/', [
+            'Host' => 'tunnel-marcel.localhost',
+        ]));
+
+        $this->assertSame('Hello World!', $response->getBody()->getContents());
+
+        $this->expectException(ResponseException::class);
+        $this->expectExceptionMessage(404);
+
+        $this->await($this->browser->get('http://127.0.0.1:8080/', [
+            'Host' => 'tunnel.localhost',
+        ]));
+    }
+
+    #[Test]
+    public function it_recognises_the_user_name_in_a_subdomain_regardless_of_case()
+    {
+        $this->app['config']['expose-server.validate_auth_tokens'] = true;
+
+        $user = $this->createUser([
+            'name' => 'Marcel',
+            'can_specify_subdomains' => 1,
+        ]);
+
+        $this->createTestHttpServer();
+
+        $client = $this->createClient();
+        $response = $this->await($client->connectToServer('127.0.0.1:8085', 'Foo-Marcel', null, $user->auth_token));
+
+        $this->assertSame('Foo-Marcel', $response->subdomain);
+    }
+
+    #[Test]
+    public function it_does_not_append_a_user_name_that_has_nothing_usable_in_it()
+    {
+        $this->app['config']['expose-server.validate_auth_tokens'] = true;
+
+        $user = $this->createUser([
+            'name' => '!!!',
+            'can_specify_subdomains' => 1,
+        ]);
+
+        $this->createTestHttpServer();
+
+        $client = $this->createClient();
+        $response = $this->await($client->connectToServer('127.0.0.1:8085', 'foo', null, $user->auth_token));
+
+        $this->assertSame('foo', $response->subdomain);
+    }
+
+    #[Test]
+    public function it_does_not_append_the_user_name_when_the_subdomain_is_the_user_name()
+    {
+        $this->app['config']['expose-server.validate_auth_tokens'] = true;
+
+        $user = $this->createUser([
+            'name' => 'Marcel',
+            'can_specify_subdomains' => 1,
+        ]);
+
+        $this->createTestHttpServer();
+
+        $client = $this->createClient();
+        $response = $this->await($client->connectToServer('127.0.0.1:8085', 'marcel', null, $user->auth_token));
+
+        $this->assertSame('marcel', $response->subdomain);
+    }
+
+    #[Test]
+    public function it_rejects_a_subdomain_that_ends_up_on_a_reserved_name()
+    {
+        $this->app['config']['expose-server.validate_auth_tokens'] = true;
+        $this->app['config']['expose-server.reserved_subdomains'] = ['admin-marcel'];
+
+        $user = $this->createUser([
+            'name' => 'Marcel',
+            'can_specify_subdomains' => 1,
+        ]);
+
+        $this->createTestHttpServer();
+
+        $this->expectException(\Exception::class);
+
+        $client = $this->createClient();
+        $this->await($client->connectToServer('127.0.0.1:8085', 'admin', null, $user->auth_token));
+    }
+
+    #[Test]
+    public function it_does_not_append_anything_when_auth_tokens_are_not_validated()
+    {
+        $this->app['config']['expose-server.validate_auth_tokens'] = false;
+
+        $this->createTestHttpServer();
+
+        $client = $this->createClient();
+        $response = $this->await($client->connectToServer('127.0.0.1:8085', 'tunnel', null, 'some-token'));
+
+        $this->assertSame('tunnel', $response->subdomain);
+    }
+
+    #[Test]
     public function it_does_not_append_the_user_name_twice()
     {
         $this->app['config']['expose-server.validate_auth_tokens'] = true;

@@ -31,6 +31,12 @@ class ProtocolTwoClient
     /** What arrived on streams the server opened: [first line, everything after it]. */
     public $received = [];
 
+    /** @var Stream[] the streams the server opened, in the same order as $received */
+    public $streams = [];
+
+    /** What happened to each of those streams: "end" and "close". */
+    public $events = [];
+
     /** @var callable|null gets the decoded first line and the rest, returns what to answer */
     public $responder;
 
@@ -159,6 +165,15 @@ class ProtocolTwoClient
     {
         $index = count($this->received);
         $this->received[$index] = [null, ''];
+        $this->streams[$index] = $stream;
+        $this->events[$index] = [];
+
+        $stream->on('end', function () use ($index) {
+            $this->events[$index][] = 'end';
+        });
+        $stream->on('close', function () use ($index) {
+            $this->events[$index][] = 'close';
+        });
         $buffer = '';
         $answered = false;
 

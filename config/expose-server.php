@@ -106,6 +106,34 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Blocked Paths
+    |--------------------------------------------------------------------------
+    |
+    | Paths that are never passed on to a shared site, whatever the client
+    | shares: the path itself and everything below it. Visitors get a 403
+    | from the server and the request does not reach the client.
+    |
+    | The defaults are the debugging and monitoring tools that a local site
+    | tends to have switched on, and files that are never meant to be served.
+    |
+    */
+    'blocked_paths' => [
+        '/_debugbar',       // Laravel Debugbar
+        '/telescope',       // Laravel Telescope
+        '/clockwork',       // Clockwork
+        '/__clockwork',
+        '/horizon',         // Laravel Horizon
+        '/pulse',           // Laravel Pulse
+        '/_ignition',       // Ignition error page actions
+        '/log-viewer',      // Log Viewer
+        '/_profiler',       // Symfony profiler
+        '/_wdt',            // Symfony web debug toolbar
+        '/.env',
+        '/.git',
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | On-Demand TLS
     |--------------------------------------------------------------------------
     |
