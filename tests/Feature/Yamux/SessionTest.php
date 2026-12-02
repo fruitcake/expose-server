@@ -230,6 +230,128 @@ class SessionTest extends TestCase
     }
 
     #[Test]
+    public function it_accepts_a_stream_that_is_opened_with_a_data_frame()
+    {
+        $received = '';
+        $this->server->on('stream', function (Stream $stream) use (&$received) {
+            $stream->on('data', function ($data) use (&$received) {
+                $received .= $data;
+            });
+        });
+
+        $this->server->feed(hex2bin('000000010000000100000002').'hi');
+
+        $this->assertSame('hi', $received);
+        $this->assertSame(hex2bin('000100020000000100000000'), end($this->sent['server']));
+    }
+
+    #[Test]
+    public function it_delivers_the_data_of_a_frame_before_ending_the_stream()
+    {
+        $events = [];
+        $this->server->on('stream', function (Stream $stream) use (&$events) {
+            $stream->on('data', function ($data) use (&$events) {
+                $events[] = $data;
+            });
+            $stream->on('end', function () use (&$events) {
+                $events[] = 'end';
+            });
+        });
+
+        $this->server->feed(hex2bin('000100010000000100000000'));
+        $this->server->feed(hex2bin('000000040000000100000004').'last');
+
+        $this->assertSame(['last', 'end'], $events);
+    }
+
+    #[Test]
+    public function it_does_not_answer_a_reset_with_a_reset()
+    {
+        $closed = false;
+        $stream = $this->server->open();
+        $stream->on('close', function () use (&$closed) {
+            $closed = true;
+        });
+        $frames = count($this->sent['server']);
+
+        $this->server->feed(hex2bin('000100080000000200000000'));
+
+        $this->assertTrue($closed);
+        $this->assertCount($frames, $this->sent['server']);
+        $this->assertSame(0, $this->server->streamCount());
+    }
+
+    #[Test]
+    public function it_ignores_writes_after_the_stream_was_ended_or_closed()
+    {
+        $received = '';
+        $this->server->on('stream', function (Stream $stream) use (&$received) {
+            $stream->on('data', function ($data) use (&$received) {
+                $received .= $data;
+            });
+        });
+
+        $stream = $this->client->open();
+        $stream->end('one');
+        $stream->write('two');
+        $stream->end('three');
+
+        $this->assertSame('one', $received);
+        $this->assertFalse($stream->isWritable());
+
+        $stream->close();
+        $stream->write('four');
+        $stream->close();
+
+        $this->assertSame('one', $received);
+    }
+
+    #[Test]
+    public function it_sends_what_was_queued_before_it_ends_the_stream()
+    {
+        $this->deliverToClient = false;
+
+        $received = 0;
+        $ended = false;
+        $this->server->on('stream', function (Stream $stream) use (&$received, &$ended) {
+            $stream->on('data', function ($data) use (&$received) {
+                $received += strlen($data);
+            });
+            $stream->on('end', function () use (&$ended) {
+                $ended = true;
+            });
+        });
+
+        $stream = $this->client->open();
+        $stream->end(str_repeat('a', Session::INITIAL_WINDOW + 10));
+
+        $this->assertSame(Session::INITIAL_WINDOW, $received);
+        $this->assertFalse($ended);
+
+        $this->client->feed($this->heldBack);
+
+        $this->assertSame(Session::INITIAL_WINDOW + 10, $received);
+        $this->assertTrue($ended);
+    }
+
+    #[Test]
+    public function it_closes_when_the_other_side_goes_away()
+    {
+        $this->server->feed(hex2bin('000300000000000000000000'));
+
+        $this->assertTrue($this->server->isClosed());
+    }
+
+    #[Test]
+    public function it_closes_on_a_frame_that_is_larger_than_a_window()
+    {
+        $this->server->feed(hex2bin('000100010000000100000000'));
+        $this->server->feed(pack('CCnNN', 0, 0, 0, 1, 16 * 1024 * 1024));
+
+        $this->assertTrue($this->server->isClosed());
+    }
+
+    #[Test]
     public function it_answers_pings()
     {
         $this->server->feed(hex2bin('000200010000000000000007'));

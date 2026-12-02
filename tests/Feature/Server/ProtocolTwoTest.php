@@ -134,6 +134,26 @@ class ProtocolTwoTest extends TestCase
     }
 
     #[Test]
+    public function it_tells_visitors_that_the_connection_closes_so_they_do_not_reuse_it()
+    {
+        $client = $this->connect();
+        $this->await($client->share('127.0.0.1:8085', 'tunnel'));
+
+        $client->responder = function ($type, string $request) {
+            return "HTTP/1.1 200 OK\r\nConnection: keep-alive\r\nContent-Length: 2\r\n\r\nok";
+        };
+
+        // One after the other with the same browser: it would reuse the
+        // connection for the second request if it was not told otherwise.
+        $first = $this->await($this->browser->get('http://127.0.0.1:8080/', ['Host' => 'tunnel.localhost']));
+        $second = $this->await($this->browser->get('http://127.0.0.1:8080/', ['Host' => 'tunnel.localhost']));
+
+        $this->assertSame('close', $first->getHeaderLine('Connection'));
+        $this->assertSame('ok', $second->getBody()->getContents());
+        $this->assertCount(2, $client->received);
+    }
+
+    #[Test]
     public function it_uses_a_stream_per_request()
     {
         $client = $this->connect();
@@ -317,6 +337,319 @@ class ProtocolTwoTest extends TestCase
         $this->assertSame('HELLO', $this->await($received->promise()));
         $this->assertSame('tcp', $client->received[0][0]->type);
         $this->assertSame(8085, $client->received[0][0]->port);
+    }
+
+    #[Test]
+    public function it_keeps_upgraded_connections_open_in_both_directions()
+    {
+        $client = $this->connect();
+        $this->await($client->share('127.0.0.1:8085', 'tunnel'));
+
+        $seen = 0;
+        $client->responder = function ($type, string $data, $stream) use (&$seen) {
+            if ($seen === 0) {
+                if (strpos($data, "\r\n\r\n") === false) {
+                    return null;
+                }
+
+                $stream->write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n");
+            } else {
+                $stream->write('echo:'.substr($data, $seen));
+            }
+
+            $seen = strlen($data);
+        };
+
+        $visitor = $this->visit("GET /socket HTTP/1.1\r\nHost: tunnel.localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n");
+
+        $this->assertStringStartsWith('HTTP/1.1 101', $this->await($visitor->next()));
+
+        $visitor->connection->write('first');
+        $this->assertSame('echo:first', $this->await($visitor->next()));
+
+        $visitor->connection->write('second');
+        $this->assertSame('echo:second', $this->await($visitor->next()));
+
+        $this->assertSame([], $client->events[0]);
+    }
+
+    #[Test]
+    public function it_resets_the_stream_when_the_visitor_goes_away()
+    {
+        $client = $this->connect();
+        $this->await($client->share('127.0.0.1:8085', 'tunnel'));
+
+        $visitor = $this->visit("GET /slow HTTP/1.1\r\nHost: tunnel.localhost\r\n\r\n");
+        $this->pause();
+
+        $this->assertCount(1, $client->received);
+        $this->assertSame([], $client->events[0]);
+
+        $visitor->connection->close();
+        $this->pause();
+
+        $this->assertSame(['close'], $client->events[0]);
+        $this->assertSame(1, $client->session->streamCount());
+    }
+
+    #[Test]
+    public function it_closes_the_visitor_connection_when_the_client_disconnects_during_a_request()
+    {
+        $client = $this->connect();
+        $this->await($client->share('127.0.0.1:8085', 'tunnel'));
+
+        $visitor = $this->visit("GET /slow HTTP/1.1\r\nHost: tunnel.localhost\r\n\r\n");
+        $this->pause();
+
+        $client->close();
+        $this->pause();
+
+        $this->assertTrue($visitor->closed);
+    }
+
+    #[Test]
+    public function it_reads_control_messages_that_arrive_in_pieces_or_together()
+    {
+        $client = $this->connect();
+
+        $message = json_encode(['event' => 'authenticate', 'data' => [
+            'type' => 'http', 'host' => '127.0.0.1:8085', 'subdomain' => 'tunnel',
+        ]]);
+
+        $client->control->write(substr($message, 0, 20));
+        $this->pause();
+        $this->assertCount(0, app(ConnectionManager::class)->getConnections());
+
+        // The rest of the first message, an empty line and a second message.
+        $client->control->write(substr($message, 20)."\n\n".json_encode(['event' => 'pong'])."\n");
+
+        $this->assertSame('authenticated', $this->await($client->message())->event);
+        $this->assertCount(1, app(ConnectionManager::class)->getConnections());
+    }
+
+    #[Test]
+    public function it_closes_the_connection_on_a_control_message_without_end()
+    {
+        $client = $this->connect();
+        $closed = false;
+        $client->connection->on('close', function () use (&$closed) {
+            $closed = true;
+        });
+
+        $client->control->write(str_repeat('a', 1100000));
+        $this->pause(0.2);
+
+        $this->assertTrue($closed);
+    }
+
+    #[Test]
+    public function it_closes_the_connection_when_the_client_does_not_speak_yamux()
+    {
+        $client = $this->connect();
+        $closed = false;
+        $client->connection->on('close', function () use (&$closed) {
+            $closed = true;
+        });
+
+        $client->connection->write("this is not a yamux frame\r\n");
+        $this->pause();
+
+        $this->assertTrue($closed);
+    }
+
+    #[Test]
+    public function it_forgets_the_tunnel_when_the_client_ends_the_control_channel()
+    {
+        $client = $this->connect();
+        $this->await($client->share('127.0.0.1:8085', 'tunnel'));
+
+        $client->control->end();
+        $this->pause();
+
+        $this->assertCount(0, app(ConnectionManager::class)->getConnections());
+    }
+
+    #[Test]
+    public function it_tells_the_client_about_the_maximum_connection_length()
+    {
+        $this->app['config']['expose-server.maximum_connection_length'] = 5;
+
+        $client = $this->connect();
+        $first = $this->await($client->share('127.0.0.1:8085', 'tunnel'));
+        $second = $this->await($client->message());
+
+        $this->assertSame('setMaximumConnectionLength', $first->event);
+        $this->assertSame(5, $first->data->length);
+        $this->assertSame('authenticated', $second->event);
+    }
+
+    #[Test]
+    public function it_counts_protocol_two_clients_towards_the_connection_limit()
+    {
+        $this->app['config']['expose-server.maximum_open_connections_per_user'] = 1;
+
+        $first = $this->connect();
+        $this->assertSame('authenticated', $this->await($first->share('127.0.0.1:8085', 'one'))->event);
+
+        $second = $this->connect();
+        $this->assertSame('authenticationFailed', $this->await($second->share('127.0.0.1:8085', 'two'))->event);
+    }
+
+    #[Test]
+    public function it_describes_the_connection_like_any_other()
+    {
+        $client = $this->connect('version=4.6.0&protocol=2&authToken=some-token');
+        $this->await($client->share('127.0.0.1:8085', 'tunnel'));
+
+        $connection = app(ConnectionManager::class)->getConnections()[0]->toArray();
+
+        $this->assertSame('http', $connection['type']);
+        $this->assertSame('127.0.0.1:8085', $connection['host']);
+        $this->assertSame('127.0.0.1', $connection['remote_address']);
+        $this->assertSame('tunnel', $connection['subdomain']);
+        $this->assertSame('some-token', $connection['auth_token']);
+        $this->assertSame('4.6.0', $connection['client_version']);
+    }
+
+    #[Test]
+    public function it_keeps_serving_protocol_one_clients_next_to_protocol_two_clients()
+    {
+        $client = $this->connect();
+        $this->await($client->share('127.0.0.1:8085', 'two'));
+
+        $client->responder = function ($type, string $request) {
+            return "HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\ntwo";
+        };
+
+        $http = new \React\Http\HttpServer($this->loop, function () {
+            return new \React\Http\Message\Response(200, [], 'one');
+        });
+        $socket = new \React\Socket\SocketServer('127.0.0.1:8085', [], $this->loop);
+        $http->listen($socket);
+
+        $this->app->singleton(\Expose\Client\Contracts\LogStorageContract::class, function () {
+            return new \Expose\Client\Logger\DatabaseLogger();
+        });
+
+        (new \Expose\Client\Factory())->setLoop($this->loop)->setHost('127.0.0.1')->setPort(8080)->createClient()->createHttpServer();
+        $legacy = app(\Expose\Client\Client::class);
+        $legacy->shouldExit(false);
+        $this->await($legacy->connectToServer('127.0.0.1:8085', 'one'));
+
+        try {
+            $one = $this->await($this->browser->get('http://127.0.0.1:8080/', ['Host' => 'one.localhost']));
+            $two = $this->await($this->browser->get('http://127.0.0.1:8080/', ['Host' => 'two.localhost']));
+        } finally {
+            $socket->close();
+        }
+
+        $this->assertSame('one', $one->getBody()->getContents());
+        $this->assertSame('two', $two->getBody()->getContents());
+    }
+
+    #[Test]
+    public function it_finishes_a_tcp_stream_without_resetting_it_when_the_visitor_is_done()
+    {
+        $this->app['config']['expose-server.allow_tcp_port_sharing'] = true;
+
+        $client = $this->connect();
+        $client->send('authenticate', ['type' => 'tcp', 'port' => 8085]);
+        $message = $this->await($client->message());
+
+        $connection = $this->await((new Connector([], $this->loop))->connect('127.0.0.1:'.$message->data->shared_port));
+        $connection->end('all there is');
+        $this->pause();
+
+        // The data arrived and the stream was ended, not thrown away.
+        $this->assertSame('all there is', $client->received[0][1]);
+        $this->assertSame(['end'], $client->events[0]);
+
+        $client->streams[0]->end('bye');
+        $this->pause();
+
+        $this->assertSame(['end', 'close'], $client->events[0]);
+        $this->assertSame(1, $client->session->streamCount());
+    }
+
+    #[Test]
+    public function it_closes_the_tcp_visitor_when_the_client_ends_the_stream()
+    {
+        $this->app['config']['expose-server.allow_tcp_port_sharing'] = true;
+
+        $client = $this->connect();
+        $client->send('authenticate', ['type' => 'tcp', 'port' => 8085]);
+        $message = $this->await($client->message());
+
+        $client->responder = function ($type, string $data, $stream) {
+            return 'done';
+        };
+
+        $connection = $this->await((new Connector([], $this->loop))->connect('127.0.0.1:'.$message->data->shared_port));
+        $received = '';
+        $closed = false;
+        $connection->on('data', function ($data) use (&$received) {
+            $received .= $data;
+        });
+        $connection->on('close', function () use (&$closed) {
+            $closed = true;
+        });
+        $connection->write('go');
+        $this->pause();
+
+        $this->assertSame('done', $received);
+        $this->assertTrue($closed);
+    }
+
+    #[Test]
+    public function it_refuses_tcp_sharing_when_it_is_not_allowed()
+    {
+        $client = $this->connect();
+        $client->send('authenticate', ['type' => 'tcp', 'port' => 8085]);
+
+        $this->assertSame('authenticationFailed', $this->await($client->message())->event);
+    }
+
+    /**
+     * A visitor that talks to the server over a bare connection, for what a
+     * HTTP client would not let through.
+     */
+    protected function visit(string $request): object
+    {
+        $visitor = new class {
+            public $connection;
+            public $closed = false;
+            public $chunks = [];
+            public $waiting = [];
+
+            public function next()
+            {
+                if (count($this->chunks) > 0) {
+                    return \React\Promise\resolve(array_shift($this->chunks));
+                }
+
+                return ($this->waiting[] = new Deferred())->promise();
+            }
+        };
+
+        $visitor->connection = $this->await((new Connector([], $this->loop))->connect('127.0.0.1:8080'));
+        $visitor->connection->on('data', function ($data) use ($visitor) {
+            if (count($visitor->waiting) > 0) {
+                array_shift($visitor->waiting)->resolve($data);
+            } else {
+                $visitor->chunks[] = $data;
+            }
+        });
+        $visitor->connection->on('close', function () use ($visitor) {
+            $visitor->closed = true;
+        });
+        $visitor->connection->write($request);
+
+        return $visitor;
+    }
+
+    protected function pause(float $seconds = 0.05): void
+    {
+        $this->await(\React\Promise\Timer\sleep($seconds, $this->loop));
     }
 
     protected function connect(string $query = 'protocol=2'): ProtocolTwoClient
