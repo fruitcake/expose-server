@@ -4,6 +4,7 @@ namespace Tests\Feature\Yamux;
 
 use Expose\Server\Yamux\Session;
 use Expose\Server\Yamux\Stream;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 class SessionTest extends TestCase
@@ -48,7 +49,7 @@ class SessionTest extends TestCase
         });
     }
 
-    /** @test */
+    #[Test]
     public function it_opens_streams_with_odd_ids_for_clients_and_even_ids_for_servers()
     {
         $accepted = [];
@@ -68,7 +69,7 @@ class SessionTest extends TestCase
         $this->assertSame(hex2bin('000100020000000100000000'), $this->sent['server'][0]);
     }
 
-    /** @test */
+    #[Test]
     public function it_passes_data_in_both_directions()
     {
         $received = [];
@@ -89,7 +90,7 @@ class SessionTest extends TestCase
         $this->assertSame(['server:ping', 'client:pong'], $received);
     }
 
-    /** @test */
+    #[Test]
     public function it_reassembles_frames_that_arrive_in_pieces()
     {
         $received = '';
@@ -111,7 +112,7 @@ class SessionTest extends TestCase
         $this->assertSame('hello', $received);
     }
 
-    /** @test */
+    #[Test]
     public function it_transfers_more_than_a_window_when_the_receiver_keeps_reading()
     {
         $payload = random_bytes(Session::INITIAL_WINDOW * 4 + 123);
@@ -129,7 +130,7 @@ class SessionTest extends TestCase
         $this->assertTrue($payload === $received);
     }
 
-    /** @test */
+    #[Test]
     public function it_does_not_send_more_than_the_window_allows()
     {
         $this->deliverToClient = false;
@@ -153,7 +154,7 @@ class SessionTest extends TestCase
         $this->assertSame(Session::INITIAL_WINDOW * 2, $received);
     }
 
-    /** @test */
+    #[Test]
     public function it_closes_a_stream_once_both_sides_finished()
     {
         $events = [];
@@ -196,7 +197,7 @@ class SessionTest extends TestCase
         $this->assertSame(0, $this->server->streamCount());
     }
 
-    /** @test */
+    #[Test]
     public function it_resets_a_stream_that_is_closed_before_it_finished()
     {
         $closed = false;
@@ -216,7 +217,7 @@ class SessionTest extends TestCase
         $this->assertSame(0, $this->server->streamCount());
     }
 
-    /** @test */
+    #[Test]
     public function it_ignores_frames_for_streams_it_already_closed()
     {
         $stream = $this->server->open();
@@ -228,7 +229,7 @@ class SessionTest extends TestCase
         $this->assertFalse($this->server->isClosed());
     }
 
-    /** @test */
+    #[Test]
     public function it_answers_pings()
     {
         $this->server->feed(hex2bin('000200010000000000000007'));
@@ -236,7 +237,7 @@ class SessionTest extends TestCase
         $this->assertSame(hex2bin('000200020000000000000007'), end($this->sent['server']));
     }
 
-    /** @test */
+    #[Test]
     public function it_closes_when_a_keep_alive_ping_is_not_answered()
     {
         $this->deliverToClient = false;
@@ -249,7 +250,7 @@ class SessionTest extends TestCase
         $this->assertContains('server', $this->closedTransports);
     }
 
-    /** @test */
+    #[Test]
     public function it_stays_open_when_keep_alive_pings_are_answered()
     {
         $this->server->keepAlive();
@@ -259,7 +260,7 @@ class SessionTest extends TestCase
         $this->assertFalse($this->server->isClosed());
     }
 
-    /** @test */
+    #[Test]
     public function it_closes_on_bytes_that_are_not_yamux()
     {
         $closed = false;
@@ -273,7 +274,7 @@ class SessionTest extends TestCase
         $this->assertTrue($this->server->isClosed());
     }
 
-    /** @test */
+    #[Test]
     public function it_closes_when_the_other_side_opens_a_stream_with_an_id_that_is_not_theirs()
     {
         $this->server->feed(hex2bin('000100010000000200000000'));
@@ -281,7 +282,7 @@ class SessionTest extends TestCase
         $this->assertTrue($this->server->isClosed());
     }
 
-    /** @test */
+    #[Test]
     public function it_closes_when_more_data_arrives_than_the_window_allows()
     {
         $this->server->feed(hex2bin('000100010000000100000000'));
@@ -301,7 +302,7 @@ class SessionTest extends TestCase
         $this->assertTrue($this->server->isClosed());
     }
 
-    /** @test */
+    #[Test]
     public function it_closes_its_streams_together_with_the_session()
     {
         $closed = 0;

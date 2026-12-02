@@ -162,9 +162,9 @@ return [
         | accept as valid logins for the dashboard.
         |
         */
-    'users' => [
-        env('ADMIN_USERNAME') => env('ADMIN_PASSWORD'),
-    ],
+    'users' => env('ADMIN_USERNAME') && env('ADMIN_PASSWORD')
+        ? [env('ADMIN_USERNAME') => env('ADMIN_PASSWORD')]
+        : [],
 
     /*
         |--------------------------------------------------------------------------

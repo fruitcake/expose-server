@@ -9,12 +9,13 @@ use Expose\Server\Contracts\StatisticsCollector;
 use Expose\Server\Contracts\SubdomainGenerator;
 use Expose\Server\Contracts\UserRepository;
 use Mockery;
+use PHPUnit\Framework\Attributes\Test;
 use React\EventLoop\LoopInterface;
 use Tests\Feature\TestCase;
 
 class ConnectionManagerTest extends TestCase
 {
-    /** @test */
+    #[Test]
     public function it_does_not_apply_connection_length_limits_to_users_that_can_specify_subdomains()
     {
         $loop = Mockery::mock(LoopInterface::class);
@@ -42,7 +43,7 @@ class ConnectionManagerTest extends TestCase
         ]);
     }
 
-    /** @test */
+    #[Test]
     public function it_still_applies_connection_length_limits_to_users_without_custom_subdomains()
     {
         config()->set('expose-server.connection_cooldown_period', 10);

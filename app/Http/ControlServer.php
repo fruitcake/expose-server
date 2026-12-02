@@ -73,7 +73,7 @@ class ControlServer implements HttpServerInterface
             }
         );
 
-        $this->sessions->attach($connection, $session);
+        $this->sessions->offsetSet($connection, $session);
 
         $session->once('stream', function (Stream $control) use ($session, $connection, $request) {
             $this->openControlChannel($session, $control, $connection, $request);
@@ -82,7 +82,7 @@ class ControlServer implements HttpServerInterface
 
     public function onMessage(ConnectionInterface $from, $msg)
     {
-        if ($this->sessions->contains($from)) {
+        if ($this->sessions->offsetExists($from)) {
             $this->sessions[$from]->feed($msg);
 
             return;
@@ -93,9 +93,9 @@ class ControlServer implements HttpServerInterface
 
     public function onClose(ConnectionInterface $connection)
     {
-        if ($this->sessions->contains($connection)) {
+        if ($this->sessions->offsetExists($connection)) {
             $session = $this->sessions[$connection];
-            $this->sessions->detach($connection);
+            $this->sessions->offsetUnset($connection);
 
             $session->close();
 
@@ -107,7 +107,7 @@ class ControlServer implements HttpServerInterface
 
     public function onError(ConnectionInterface $connection, \Exception $e)
     {
-        if ($this->sessions->contains($connection)) {
+        if ($this->sessions->offsetExists($connection)) {
             $connection->close();
 
             return;

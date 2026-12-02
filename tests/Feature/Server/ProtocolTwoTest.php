@@ -4,6 +4,7 @@ namespace Tests\Feature\Server;
 
 use Expose\Server\Contracts\ConnectionManager;
 use Expose\Server\Factory;
+use PHPUnit\Framework\Attributes\Test;
 use React\Http\Browser;
 use React\Http\Message\ResponseException;
 use React\Promise\Deferred;
@@ -60,7 +61,7 @@ class ProtocolTwoTest extends TestCase
         parent::tearDown();
     }
 
-    /** @test */
+    #[Test]
     public function it_answers_the_handshake_with_the_protocol_version()
     {
         $client = $this->connect();
@@ -69,7 +70,7 @@ class ProtocolTwoTest extends TestCase
         $this->assertStringContainsString('X-Expose-Protocol: 2', $client->handshake);
     }
 
-    /** @test */
+    #[Test]
     public function it_does_not_offer_the_protocol_to_clients_that_did_not_ask_for_it()
     {
         $client = $this->connect('version=3.0.0');
@@ -78,7 +79,7 @@ class ProtocolTwoTest extends TestCase
         $this->assertStringNotContainsStringIgnoringCase('X-Expose-Protocol', $client->handshake);
     }
 
-    /** @test */
+    #[Test]
     public function it_authenticates_on_the_control_channel()
     {
         $client = $this->connect();
@@ -91,7 +92,7 @@ class ProtocolTwoTest extends TestCase
         $this->assertNotEmpty($message->data->client_id);
     }
 
-    /** @test */
+    #[Test]
     public function it_keeps_track_of_the_client_version()
     {
         $client = $this->connect('version=4.6.0&protocol=2');
@@ -104,7 +105,7 @@ class ProtocolTwoTest extends TestCase
         $this->assertTrue($connections[0]->usesStreams());
     }
 
-    /** @test */
+    #[Test]
     public function it_sends_incoming_requests_over_a_stream_and_returns_the_response()
     {
         $client = $this->connect();
@@ -132,7 +133,7 @@ class ProtocolTwoTest extends TestCase
         $this->assertMatchesRegularExpression('/^X-Forwarded-Host: tunnel\.localhost:8080\r$/mi', $request);
     }
 
-    /** @test */
+    #[Test]
     public function it_uses_a_stream_per_request()
     {
         $client = $this->connect();
@@ -161,7 +162,7 @@ class ProtocolTwoTest extends TestCase
         $this->assertSame(1, $client->session->streamCount());
     }
 
-    /** @test */
+    #[Test]
     public function it_transfers_bodies_that_are_larger_than_the_stream_window()
     {
         $client = $this->connect();
@@ -189,7 +190,7 @@ class ProtocolTwoTest extends TestCase
         $this->assertTrue($upload === substr($client->received[0][1], -strlen($upload)));
     }
 
-    /** @test */
+    #[Test]
     public function it_ignores_events_it_does_not_know()
     {
         $client = $this->connect();
@@ -207,7 +208,7 @@ class ProtocolTwoTest extends TestCase
         $this->assertSame(204, $response->getStatusCode());
     }
 
-    /** @test */
+    #[Test]
     public function it_closes_the_visitor_connection_when_the_client_resets_the_stream()
     {
         $client = $this->connect();
@@ -222,7 +223,7 @@ class ProtocolTwoTest extends TestCase
         $this->await($this->browser->get('http://127.0.0.1:8080/', ['Host' => 'tunnel.localhost']));
     }
 
-    /** @test */
+    #[Test]
     public function it_forgets_the_tunnel_when_the_client_disconnects()
     {
         $client = $this->connect();
@@ -241,7 +242,7 @@ class ProtocolTwoTest extends TestCase
         $this->await($this->browser->get('http://127.0.0.1:8080/', ['Host' => 'tunnel.localhost']));
     }
 
-    /** @test */
+    #[Test]
     public function it_rejects_a_subdomain_that_is_already_in_use()
     {
         $first = $this->connect();
@@ -253,7 +254,7 @@ class ProtocolTwoTest extends TestCase
         $this->assertSame('subdomainTaken', $message->event);
     }
 
-    /** @test */
+    #[Test]
     public function it_applies_the_user_suffix_to_protocol_two_clients()
     {
         $this->app['config']['expose-server.validate_auth_tokens'] = true;
@@ -273,7 +274,7 @@ class ProtocolTwoTest extends TestCase
         $this->assertSame('tunnel-marcel', $message->data->subdomain);
     }
 
-    /** @test */
+    #[Test]
     public function it_rejects_invalid_auth_tokens()
     {
         $this->app['config']['expose-server.validate_auth_tokens'] = true;
@@ -284,7 +285,7 @@ class ProtocolTwoTest extends TestCase
         $this->assertSame('authenticationFailed', $message->event);
     }
 
-    /** @test */
+    #[Test]
     public function it_shares_tcp_ports_over_streams()
     {
         $this->app['config']['expose-server.allow_tcp_port_sharing'] = true;

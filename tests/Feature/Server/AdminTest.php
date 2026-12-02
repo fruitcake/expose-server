@@ -5,6 +5,7 @@ namespace Tests\Feature\Server;
 use Expose\Server\Factory;
 use GuzzleHttp\Psr7\Response;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Message\ResponseInterface;
 use React\Http\Browser;
 use React\Http\Message\ResponseException;
@@ -37,7 +38,7 @@ class AdminTest extends TestCase
         parent::tearDown();
     }
 
-    /** @test */
+    #[Test]
     public function it_is_protected_using_basic_authentication()
     {
         $this->expectException(ResponseException::class);
@@ -49,7 +50,7 @@ class AdminTest extends TestCase
         ]));
     }
 
-    /** @test */
+    #[Test]
     public function it_accepts_valid_credentials()
     {
         /** @var ResponseInterface $response */
@@ -60,7 +61,7 @@ class AdminTest extends TestCase
         $this->assertSame(301, $response->getStatusCode());
     }
 
-    /** @test */
+    #[Test]
     public function it_allows_saving_settings()
     {
         $this->app['config']['expose-server.validate_auth_tokens'] = false;
@@ -77,7 +78,7 @@ class AdminTest extends TestCase
         $this->assertTrue(config('expose-server.validate_auth_tokens'));
     }
 
-    /** @test */
+    #[Test]
     public function it_can_create_users()
     {
         /** @var Response $response */
@@ -95,7 +96,7 @@ class AdminTest extends TestCase
         $this->assertDatabaseHasResults('SELECT * FROM users WHERE name = "Marcel"');
     }
 
-    /** @test */
+    #[Test]
     public function it_can_delete_users()
     {
         /** @var Response $response */
@@ -116,7 +117,7 @@ class AdminTest extends TestCase
         $this->assertDatabaseHasNoResults('SELECT * FROM users WHERE name = "Marcel"');
     }
 
-    /** @test */
+    #[Test]
     public function it_can_list_all_users()
     {
         /** @var Response $response */

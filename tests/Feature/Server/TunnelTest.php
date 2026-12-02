@@ -7,6 +7,7 @@ use Expose\Client\Contracts\LogStorageContract;
 use Expose\Client\Logger\DatabaseLogger;
 use Expose\Server\Factory;
 use GuzzleHttp\Psr7\Response;
+use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Message\ServerRequestInterface;
 use React\Http\Browser;
 use React\Http\HttpServer;
@@ -56,7 +57,7 @@ class TunnelTest extends TestCase
         parent::tearDown();
     }
 
-    /** @test */
+    #[Test]
     public function it_returns_404_for_non_existing_clients()
     {
         $this->expectException(ResponseException::class);
@@ -67,7 +68,7 @@ class TunnelTest extends TestCase
         ]));
     }
 
-    /** @test */
+    #[Test]
     public function it_returns_404_for_non_existing_clients_on_custom_hosts()
     {
         $this->expectException(ResponseException::class);
@@ -78,7 +79,7 @@ class TunnelTest extends TestCase
         ]));
     }
 
-    /** @test */
+    #[Test]
     public function it_returns_default_404_pages_for_custom_domains_when_no_custom_error_page_is_specified()
     {
         $this->app['config']['expose-server.validate_auth_tokens'] = true;
@@ -108,7 +109,7 @@ class TunnelTest extends TestCase
         }
     }
 
-    /** @test */
+    #[Test]
     public function it_returns_custom_404_pages_for_custom_domains_when_specified()
     {
         $this->app['config']['expose-server.validate_auth_tokens'] = true;
@@ -139,7 +140,7 @@ class TunnelTest extends TestCase
         }
     }
 
-    /** @test */
+    #[Test]
     public function it_can_update_404_pages_for_custom_domains()
     {
         $this->app['config']['expose-server.validate_auth_tokens'] = true;
@@ -181,7 +182,7 @@ class TunnelTest extends TestCase
         }
     }
 
-    /** @test */
+    #[Test]
     public function it_refuses_certificate_issuance_for_a_host_without_an_active_tunnel()
     {
         $this->expectException(ResponseException::class);
@@ -192,7 +193,7 @@ class TunnelTest extends TestCase
         ]));
     }
 
-    /** @test */
+    #[Test]
     public function it_allows_certificate_issuance_for_a_host_with_an_active_tunnel()
     {
         $this->app['config']['expose-server.validate_auth_tokens'] = false;
@@ -209,7 +210,7 @@ class TunnelTest extends TestCase
         $this->assertSame(200, $response->getStatusCode());
     }
 
-    /** @test */
+    #[Test]
     public function it_allows_certificate_issuance_for_the_server_host()
     {
         // The bare server hostname is not tunnel-backed (the wildcard cert
@@ -221,7 +222,7 @@ class TunnelTest extends TestCase
         $this->assertSame(200, $response->getStatusCode());
     }
 
-    /** @test */
+    #[Test]
     public function it_allows_certificate_issuance_for_the_admin_subdomain()
     {
         $response = $this->await($this->browser->get('http://127.0.0.1:8080/expose/can-issue-certificate?domain=expose.localhost', [
@@ -231,7 +232,7 @@ class TunnelTest extends TestCase
         $this->assertSame(200, $response->getStatusCode());
     }
 
-    /** @test */
+    #[Test]
     public function it_allows_certificate_issuance_for_configured_always_allow_hosts()
     {
         $this->app['config']['expose-server.on_demand_tls.always_allow_hosts'] = ['status.example.com'];
@@ -243,7 +244,7 @@ class TunnelTest extends TestCase
         $this->assertSame(200, $response->getStatusCode());
     }
 
-    /** @test */
+    #[Test]
     public function it_sends_incoming_requests_to_the_connected_client()
     {
         $this->app['config']['expose-server.validate_auth_tokens'] = false;
@@ -270,7 +271,7 @@ class TunnelTest extends TestCase
         $this->assertSame('Hello World!', $response->getBody()->getContents());
     }
 
-    /** @test */
+    #[Test]
     public function it_sends_incoming_requests_to_the_connected_client_on_custom_hosts()
     {
         $this->app['config']['expose-server.validate_auth_tokens'] = false;
@@ -299,7 +300,7 @@ class TunnelTest extends TestCase
         $this->assertSame('Hello World!', $response->getBody()->getContents());
     }
 
-    /** @test */
+    #[Test]
     public function it_rejects_clients_with_invalid_auth_tokens()
     {
         $this->app['config']['expose-server.validate_auth_tokens'] = true;
@@ -316,7 +317,7 @@ class TunnelTest extends TestCase
         $result = $this->await($client->connectToServer('127.0.0.1:8085', 'tunnel'));
     }
 
-    /** @test */
+    #[Test]
     public function it_allows_clients_with_valid_auth_tokens()
     {
         $this->app['config']['expose-server.validate_auth_tokens'] = true;
@@ -338,7 +339,7 @@ class TunnelTest extends TestCase
         $this->assertSame('tunnel-marcel', $response->subdomain);
     }
 
-    /** @test */
+    #[Test]
     public function it_rejects_clients_to_specify_custom_subdomains()
     {
         $this->app['config']['expose-server.validate_auth_tokens'] = true;
@@ -360,7 +361,7 @@ class TunnelTest extends TestCase
         $this->assertNotSame('tunnel', $response->subdomain);
     }
 
-    /** @test */
+    #[Test]
     public function it_rejects_users_that_want_to_use_a_reserved_subdomain()
     {
         $this->app['config']['expose-server.validate_auth_tokens'] = true;
@@ -393,7 +394,7 @@ class TunnelTest extends TestCase
         $this->await($client->connectToServer('127.0.0.1:8085', 'reserved', null, $user->auth_token));
     }
 
-    /** @test */
+    #[Test]
     public function it_allows_users_that_both_have_the_same_reserved_subdomain()
     {
         $this->app['config']['expose-server.validate_auth_tokens'] = true;
@@ -437,7 +438,7 @@ class TunnelTest extends TestCase
         $this->assertSame('reserved', $response->subdomain);
     }
 
-    /** @test */
+    #[Test]
     public function it_rejects_users_that_want_to_use_a_reserved_subdomain_on_a_custom_domain()
     {
         $this->app['config']['expose-server.validate_auth_tokens'] = true;
@@ -484,7 +485,7 @@ class TunnelTest extends TestCase
         $this->assertSame('reserved-test-user', $response->subdomain);
     }
 
-    /** @test */
+    #[Test]
     public function it_rejects_users_that_want_to_use_a_subdomain_that_is_already_in_use()
     {
         $this->app['config']['expose-server.validate_auth_tokens'] = true;
@@ -506,7 +507,7 @@ class TunnelTest extends TestCase
         $this->assertSame('taken-marcel', $response->subdomain);
     }
 
-    /** @test */
+    #[Test]
     public function it_allows_users_to_use_a_subdomain_that_is_already_in_use_on_a_different_shared_host()
     {
         $this->app['config']['expose-server.validate_auth_tokens'] = true;
@@ -539,7 +540,7 @@ class TunnelTest extends TestCase
         $this->assertSame('taken', $response->subdomain);
     }
 
-    /** @test */
+    #[Test]
     public function it_allows_users_that_want_to_use_a_reserved_subdomain_on_a_custom_domain()
     {
         $this->app['config']['expose-server.validate_auth_tokens'] = true;
@@ -581,7 +582,7 @@ class TunnelTest extends TestCase
         $this->assertSame('reserved', $response->subdomain);
     }
 
-    /** @test */
+    #[Test]
     public function it_rejects_users_that_want_to_use_a_reserved_subdomain_on_a_custom_domain_that_does_not_belong_them()
     {
         $this->app['config']['expose-server.validate_auth_tokens'] = true;
@@ -626,7 +627,7 @@ class TunnelTest extends TestCase
         $this->assertSame('reserved', $response->subdomain);
     }
 
-    /** @test */
+    #[Test]
     public function it_allows_users_to_use_their_own_reserved_subdomains()
     {
         $this->app['config']['expose-server.validate_auth_tokens'] = true;
@@ -656,7 +657,7 @@ class TunnelTest extends TestCase
         $this->assertSame('reserved', $response->subdomain);
     }
 
-    /** @test */
+    #[Test]
     public function it_allows_users_to_use_their_own_reserved_subdomains_on_custom_domains()
     {
         $this->app['config']['expose-server.validate_auth_tokens'] = true;
@@ -697,7 +698,7 @@ class TunnelTest extends TestCase
         $this->assertSame('reserved', $response->subdomain);
     }
 
-    /** @test */
+    #[Test]
     public function it_rejects_clients_with_too_many_connections()
     {
         $this->expectException(\Exception::class);
@@ -715,7 +716,7 @@ class TunnelTest extends TestCase
         $this->await($client->connectToServer('127.0.0.1:8085', 'tunnel-2'));
     }
 
-    /** @test */
+    #[Test]
     public function it_rejects_users_with_custom_max_connection_limit()
     {
         $this->expectException(\Exception::class);
@@ -741,7 +742,7 @@ class TunnelTest extends TestCase
         $this->await($client->connectToServer('127.0.0.1:8085', 'tunnel-3', null, $user->auth_token));
     }
 
-    /** @test */
+    #[Test]
     public function it_allows_clients_to_use_random_subdomains_if_custom_subdomains_are_forbidden()
     {
         $this->app['config']['expose-server.validate_auth_tokens'] = true;
@@ -760,7 +761,7 @@ class TunnelTest extends TestCase
         $this->assertStringEndsWith('-marcel', $response->subdomain);
     }
 
-    /** @test */
+    #[Test]
     public function it_appends_a_hostname_safe_user_name_to_the_subdomain()
     {
         $this->app['config']['expose-server.validate_auth_tokens'] = true;
@@ -778,7 +779,7 @@ class TunnelTest extends TestCase
         $this->assertSame('foo-test-user-jr', $response->subdomain);
     }
 
-    /** @test */
+    #[Test]
     public function it_does_not_append_the_user_name_twice()
     {
         $this->app['config']['expose-server.validate_auth_tokens'] = true;
@@ -799,7 +800,7 @@ class TunnelTest extends TestCase
         $this->assertSame('marcel-bar', $response->subdomain);
     }
 
-    /** @test */
+    #[Test]
     public function it_lets_different_users_share_the_same_subdomain_name()
     {
         $this->app['config']['expose-server.validate_auth_tokens'] = true;
@@ -825,7 +826,7 @@ class TunnelTest extends TestCase
         $this->assertSame('foo-test-user', $response->subdomain);
     }
 
-    /** @test */
+    #[Test]
     public function it_rejects_a_suffixed_subdomain_that_is_reserved_for_another_user()
     {
         $this->app['config']['expose-server.validate_auth_tokens'] = true;
@@ -857,7 +858,7 @@ class TunnelTest extends TestCase
         $this->await($client->connectToServer('127.0.0.1:8085', 'foo', null, $user->auth_token));
     }
 
-    /** @test */
+    #[Test]
     public function it_rejects_clients_that_are_in_cooldown()
     {
         $this->app['config']['expose-server.validate_auth_tokens'] = true;

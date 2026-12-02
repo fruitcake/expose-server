@@ -3,6 +3,7 @@
 namespace Tests\Feature\Server;
 
 use Expose\Server\Factory;
+use PHPUnit\Framework\Attributes\Test;
 use React\Http\Browser;
 use Tests\Feature\TestCase;
 
@@ -33,7 +34,7 @@ class CooldownTest extends TestCase
         parent::tearDown();
     }
 
-    /** @test */
+    #[Test]
     public function it_shows_cooldown_status_in_user_details()
     {
         // Create a user
@@ -75,7 +76,7 @@ class CooldownTest extends TestCase
         $this->assertEquals(10, $cooldownUser->cooldown_minutes_remaining);
     }
 
-    /** @test */
+    #[Test]
     public function it_can_configure_cooldown_period_via_admin_api()
     {
         // Get current settings
@@ -110,7 +111,7 @@ class CooldownTest extends TestCase
         $this->assertStringContainsString(':minutes', $updatedSettings->configuration->messages->connection_cooldown_active);
     }
 
-    /** @test */
+    #[Test]
     public function it_shows_no_cooldown_for_users_without_cooldown()
     {
         // Create a user without cooldown
