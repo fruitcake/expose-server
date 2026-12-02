@@ -6,6 +6,7 @@ use Expose\Server\Contracts\ConnectionManager;
 use Expose\Server\Factory;
 use GuzzleHttp\Psr7\Response;
 use Nyholm\Psr7\Request;
+use PHPUnit\Framework\Attributes\Test;
 use Ratchet\Server\IoConnection;
 use React\Http\Browser;
 use React\Http\Message\ResponseException;
@@ -38,7 +39,7 @@ class ApiTest extends TestCase
         parent::tearDown();
     }
 
-    /** @test */
+    #[Test]
     public function it_can_list_all_registered_users()
     {
         /** @var Response $response */
@@ -65,7 +66,7 @@ class ApiTest extends TestCase
         $this->assertSame([], $users[0]->sites);
     }
 
-    /** @test */
+    #[Test]
     public function it_can_update_registered_users()
     {
         /** @var Response $response */
@@ -112,7 +113,7 @@ class ApiTest extends TestCase
         $this->assertSame(0, $user->can_specify_subdomains);
     }
 
-    /** @test */
+    #[Test]
     public function it_can_specify_a_token_when_creating_a_user()
     {
         /** @var Response $response */
@@ -141,7 +142,7 @@ class ApiTest extends TestCase
         $this->assertSame([], $users[0]->sites);
     }
 
-    /** @test */
+    #[Test]
     public function it_updates_users_instead_of_creating_new_ones()
     {
         /** @var Response $response */
@@ -202,7 +203,7 @@ class ApiTest extends TestCase
         $this->assertSame([], $users[0]->sites);
     }
 
-    /** @test */
+    #[Test]
     public function it_can_specify_tokens_when_creating_a_user()
     {
         /** @var Response $response */
@@ -230,7 +231,7 @@ class ApiTest extends TestCase
         $this->assertSame('this-is-my-token', $users[0]->auth_token);
     }
 
-    /** @test */
+    #[Test]
     public function it_does_not_allow_domain_reservation_for_users_without_the_right_flag()
     {
         /** @var Response $response */
@@ -257,7 +258,7 @@ class ApiTest extends TestCase
         ])));
     }
 
-    /** @test */
+    #[Test]
     public function it_allows_domain_reservation_for_users_with_the_right_flag()
     {
         /** @var Response $response */
@@ -284,7 +285,7 @@ class ApiTest extends TestCase
         $this->assertSame(200, $response->getStatusCode());
     }
 
-    /** @test */
+    #[Test]
     public function it_does_not_allow_subdomain_reservation_for_users_without_the_right_flag()
     {
         /** @var Response $response */
@@ -311,7 +312,7 @@ class ApiTest extends TestCase
         ])));
     }
 
-    /** @test */
+    #[Test]
     public function it_allows_subdomain_reservation_for_users_with_the_right_flag()
     {
         /** @var Response $response */
@@ -338,7 +339,7 @@ class ApiTest extends TestCase
         $this->assertSame(200, $response->getStatusCode());
     }
 
-    /** @test */
+    #[Test]
     public function it_can_get_user_details()
     {
         /** @var Response $response */
@@ -380,7 +381,7 @@ class ApiTest extends TestCase
         $this->assertCount(1, $subdomains);
     }
 
-    /** @test */
+    #[Test]
     public function it_can_delete_subdomains()
     {
         /** @var Response $response */
@@ -425,7 +426,7 @@ class ApiTest extends TestCase
         $this->assertCount(0, $subdomains);
     }
 
-    /** @test */
+    #[Test]
     public function it_can_delete_subdomains_by_name()
     {
         /** @var Response $response */
@@ -470,7 +471,7 @@ class ApiTest extends TestCase
         $this->assertCount(0, $subdomains);
     }
 
-    /** @test */
+    #[Test]
     public function it_can_list_all_currently_connected_sites_from_all_users()
     {
         /** @var Response $response */
@@ -516,7 +517,7 @@ class ApiTest extends TestCase
         $this->assertSame('fixed-subdomain', $users[0]->sites[0]->subdomain);
     }
 
-    /** @test */
+    #[Test]
     public function it_can_list_all_currently_connected_sites()
     {
         /** @var ConnectionManager $connectionManager */
@@ -543,7 +544,7 @@ class ApiTest extends TestCase
         $this->assertSame('fixed-subdomain', $sites[0]->subdomain);
     }
 
-    /** @test */
+    #[Test]
     public function it_can_return_site_details()
     {
         /** @var ConnectionManager $connectionManager */
@@ -568,7 +569,7 @@ class ApiTest extends TestCase
         $this->assertSame('fixed-subdomain', $site->subdomain);
     }
 
-    /** @test */
+    #[Test]
     public function it_returns_404_for_invalid_site_details()
     {
         /** @var ConnectionManager $connectionManager */
@@ -590,7 +591,7 @@ class ApiTest extends TestCase
         ]));
     }
 
-    /** @test */
+    #[Test]
     public function it_can_list_all_currently_connected_sites_without_auth_tokens()
     {
         /** @var ConnectionManager $connectionManager */

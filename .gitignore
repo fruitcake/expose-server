@@ -2,7 +2,6 @@
 /.idea
 /.vscode
 /.vagrant
-/composer.lock
 .phpunit.result.cache
 .box_dump
 .editorconfig
@@ -11,3 +10,4 @@ database/expose.db
 .expose-server.php
 .env
 /storage/*
+.phpunit.cache
