@@ -335,7 +335,7 @@ class TunnelTest extends TestCase
         $client = $this->createClient();
         $response = $this->await($client->connectToServer('127.0.0.1:8085', 'tunnel', null, $user->auth_token));
 
-        $this->assertSame('tunnel', $response->subdomain);
+        $this->assertSame('tunnel-marcel', $response->subdomain);
     }
 
     /** @test */
@@ -481,7 +481,7 @@ class TunnelTest extends TestCase
         $client = $this->createClient();
         $response = $this->await($client->connectToServer('127.0.0.1:8085', 'reserved', null, $user->auth_token));
 
-        $this->assertSame('reserved', $response->subdomain);
+        $this->assertSame('reserved-test-user', $response->subdomain);
     }
 
     /** @test */
@@ -500,10 +500,10 @@ class TunnelTest extends TestCase
         $client = $this->createClient();
 
         $response = $this->await($client->connectToServer('127.0.0.1:8085', 'taken', null, $user->auth_token));
-        $this->assertSame('taken', $response->subdomain);
+        $this->assertSame('taken-marcel', $response->subdomain);
 
         $response = $this->await($client->connectToServer('127.0.0.1:8085', 'taken', null, $user->auth_token));
-        $this->assertSame('taken', $response->subdomain);
+        $this->assertSame('taken-marcel', $response->subdomain);
     }
 
     /** @test */
@@ -532,7 +532,7 @@ class TunnelTest extends TestCase
 
         $response = $this->await($client->connectToServer('127.0.0.1:8085', 'taken', null, $user->auth_token));
         $this->assertSame('localhost', $response->server_host);
-        $this->assertSame('taken', $response->subdomain);
+        $this->assertSame('taken-marcel', $response->subdomain);
 
         $response = $this->await($client->connectToServer('127.0.0.1:8085', 'taken', 'share.beyondco.de', $user->auth_token));
         $this->assertSame('share.beyondco.de', $response->server_host);
@@ -757,6 +757,104 @@ class TunnelTest extends TestCase
         $response = $this->await($client->connectToServer('127.0.0.1:8085', 'foo', null, $user->auth_token));
 
         $this->assertNotSame('foo', $response->subdomain);
+        $this->assertStringEndsWith('-marcel', $response->subdomain);
+    }
+
+    /** @test */
+    public function it_appends_a_hostname_safe_user_name_to_the_subdomain()
+    {
+        $this->app['config']['expose-server.validate_auth_tokens'] = true;
+
+        $user = $this->createUser([
+            'name' => 'Test User Jr.',
+            'can_specify_subdomains' => 1,
+        ]);
+
+        $this->createTestHttpServer();
+
+        $client = $this->createClient();
+        $response = $this->await($client->connectToServer('127.0.0.1:8085', 'foo', null, $user->auth_token));
+
+        $this->assertSame('foo-test-user-jr', $response->subdomain);
+    }
+
+    /** @test */
+    public function it_does_not_append_the_user_name_twice()
+    {
+        $this->app['config']['expose-server.validate_auth_tokens'] = true;
+
+        $user = $this->createUser([
+            'name' => 'Marcel',
+            'can_specify_subdomains' => 1,
+        ]);
+
+        $this->createTestHttpServer();
+
+        $client = $this->createClient();
+
+        $response = $this->await($client->connectToServer('127.0.0.1:8085', 'foo-marcel', null, $user->auth_token));
+        $this->assertSame('foo-marcel', $response->subdomain);
+
+        $response = $this->await($client->connectToServer('127.0.0.1:8085', 'marcel-bar', null, $user->auth_token));
+        $this->assertSame('marcel-bar', $response->subdomain);
+    }
+
+    /** @test */
+    public function it_lets_different_users_share_the_same_subdomain_name()
+    {
+        $this->app['config']['expose-server.validate_auth_tokens'] = true;
+
+        $marcel = $this->createUser([
+            'name' => 'Marcel',
+            'can_specify_subdomains' => 1,
+        ]);
+
+        $other = $this->createUser([
+            'name' => 'Test-User',
+            'can_specify_subdomains' => 1,
+        ]);
+
+        $this->createTestHttpServer();
+
+        $client = $this->createClient();
+
+        $response = $this->await($client->connectToServer('127.0.0.1:8085', 'foo', null, $marcel->auth_token));
+        $this->assertSame('foo-marcel', $response->subdomain);
+
+        $response = $this->await($client->connectToServer('127.0.0.1:8085', 'foo', null, $other->auth_token));
+        $this->assertSame('foo-test-user', $response->subdomain);
+    }
+
+    /** @test */
+    public function it_rejects_a_suffixed_subdomain_that_is_reserved_for_another_user()
+    {
+        $this->app['config']['expose-server.validate_auth_tokens'] = true;
+
+        $owner = $this->createUser([
+            'name' => 'Test-User',
+            'can_specify_subdomains' => 1,
+        ]);
+
+        $this->await($this->browser->post('http://127.0.0.1:8080/api/subdomains', [
+            'Host' => 'expose.localhost',
+            'Authorization' => base64_encode('username:secret'),
+            'Content-Type' => 'application/json',
+        ], json_encode([
+            'subdomain' => 'foo-marcel',
+            'auth_token' => $owner->auth_token,
+        ])));
+
+        $user = $this->createUser([
+            'name' => 'Marcel',
+            'can_specify_subdomains' => 1,
+        ]);
+
+        $this->createTestHttpServer();
+
+        $this->expectException(\Exception::class);
+
+        $client = $this->createClient();
+        $this->await($client->connectToServer('127.0.0.1:8085', 'foo', null, $user->auth_token));
     }
 
     /** @test */

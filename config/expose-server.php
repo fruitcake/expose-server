@@ -39,7 +39,7 @@ return [
     | admin interface.
     |
     */
-    'validate_auth_tokens' => env('VALIDATE_AUTH_TOKENS', false),
+    'validate_auth_tokens' => filter_var(env('VALIDATE_AUTH_TOKENS', false), FILTER_VALIDATE_BOOLEAN),
 
     /*
     |--------------------------------------------------------------------------

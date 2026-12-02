@@ -6,7 +6,6 @@ use Expose\Server\Contracts\ConnectionManager as ConnectionManagerContract;
 use Expose\Server\Contracts\LoggerRepository;
 use Expose\Server\Contracts\StatisticsCollector;
 use Expose\Server\Contracts\SubdomainGenerator;
-use Expose\Server\Contracts\UserRepository;
 use Expose\Server\Exceptions\NoFreePortAvailable;
 use Expose\Common\Http\QueryParameters;
 use Ratchet\ConnectionInterface;
@@ -73,23 +72,13 @@ class ConnectionManager implements ConnectionManagerContract
 
         $connection->client_id = $clientId;
 
-        $authToken = $this->getAuthTokenFromConnection($connection);
-        $subdomain = $subdomain ?? $this->subdomainGenerator->generateSubdomain();
-        app(UserRepository::class)->getUserByToken($authToken)->then(function ($user) use (&$subdomain) {
-            if ($user !== null) {
-                if (!str_ends_with($subdomain, '-' . $user['name']) && !str_starts_with($subdomain, $user['name'] . '-')) {
-                    $subdomain .= '-' . $user['name'];
-                }
-            }
-        });
-
         $storedConnection = new ControlConnection(
             $connection,
             $host,
-            $subdomain,
+            $subdomain ?? $this->subdomainGenerator->generateSubdomain(),
             $clientId,
             $serverHost,
-            $authToken
+            $this->getAuthTokenFromConnection($connection)
         );
 
         $this->connections[] = $storedConnection;
